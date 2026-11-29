@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boceto asistencia QR</title>
+<style>
+  :root {
+    --bg: #f9fafb; --card: #ffffff; --border: #e5e7eb; --border-strong: #d1d5db;
+    --text: #111827; --muted: #6b7280; --soft: #9ca3af; --label: #374151;
+    --dark: #111827; --green: #059669; --green-bg: #ecfdf5; --green-text: #065f46;
+    --red-bg: #fef2f2; --red-text: #b91c1c; --amber: #b45309; --blue: #1d4ed8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #e5e7eb; color: var(--text); }
+  .top { background: var(--dark); color: #fff; padding: 14px 16px; }
+  .top h1 { margin: 0; font-size: 18px; }
+  .top p { margin: 4px 0 0; font-size: 13px; color: #d1d5db; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; background: #fff; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2; }
+  .tabs button { border: 1px solid var(--border-strong); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 14px; cursor: pointer; color: var(--label); }
+  .tabs button.on { background: var(--dark); color: #fff; border-color: var(--dark); }
+  .vista { display: none; padding: 24px 16px 48px; }
+  .vista.on { display: block; }
+  .nota { max-width: 960px; margin: 0 auto 16px; font-size: 13px; color: var(--muted); }
+
+  /* Marco de teléfono para la página /c/[companyId] */
+  .telefono { width: 390px; max-width: 100%; margin: 0 auto; border: 10px solid #1f2937; border-radius: 36px; overflow: hidden; background: var(--bg); box-shadow: 0 20px 40px rgba(0,0,0,.18); }
+  .barra-url { background: #f3f4f6; font-size: 12px; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pantalla { min-height: 700px; padding: 32px 16px; }
+  .escritorio { max-width: 1040px; margin: 0 auto; border-radius: 12px; overflow: hidden; border: 1px solid var(--border-strong); background: var(--bg); box-shadow: 0 20px 40px rgba(0,0,0,.12); }
+  .escritorio .pantalla { padding: 32px 24px; }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .col { display: flex; flex-direction: column; gap: 12px; }
+  .gap20 { gap: 20px; }
+  h2 { margin: 0; font-size: 20px; font-weight: 600; }
+  h3 { margin: 0; font-size: 17px; font-weight: 600; }
+  .sub { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--label); }
+  input, select { font: inherit; font-size: 16px; color: var(--text); border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 12px; background: #fff; }
+  .btn { font: inherit; font-weight: 500; border-radius: 8px; padding: 8px 16px; cursor: pointer; border: 1px solid var(--border-strong); background: #fff; color: var(--label); }
+  .btn.dark { background: var(--dark); color: #fff; border-color: var(--dark); }
+  .btn.sm { font-size: 14px; padding: 6px 12px; font-weight: 400; }
+  .grande { font: inherit; width: 100%; border: 0; border-radius: 16px; padding: 32px 24px; font-size: 20px; font-weight: 600; color: #fff; background: var(--green); box-shadow: 0 4px 10px rgba(5,150,105,.3); cursor: pointer; }
+  .grande:disabled { opacity: .6; cursor: wait; }
+  .aviso { margin: 0; border-radius: 8px; padding: 12px 16px; font-size: 14px; }
+  .aviso.ok { background: var(--green-bg); color: var(--green-text); }
+  .aviso.error { background: var(--red-bg); color: var(--red-text); }
+  .fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .seccion-titulo { margin: 0 0 8px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  ul.lista { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
+  ul.lista li { display: flex; justify-content: space-between; gap: 8px; padding: 12px 16px; font-size: 14px; border-top: 1px solid #f3f4f6; }
+  ul.lista li:first-child { border-top: 0; }
+  .entrada { color: #047857; font-weight: 500; } .salida { color: var(--amber); font-weight: 500; }
+  .gris { color: var(--muted); } .gris2 { color: var(--soft); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .grid2i { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .sedes li { list-style: none; padding: 12px 0; border-top: 1px solid #f3f4f6; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+  .sedes { margin: 0; padding: 0; } .sedes li:first-child { border-top: 0; }
+  .link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+  .link.azul { color: var(--blue); } .link.rojo { color: var(--red-text); }
+  .qr { font-size: 12px; color: var(--soft); word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+  th { color: var(--muted); font-weight: 500; padding: 8px 16px 8px 0; border-bottom: 1px solid var(--border); }
+  td { padding: 8px 16px 8px 0; border-top: 1px solid #f3f4f6; }
+  .tabla { overflow-x: auto; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Boceto — Módulo de asistencia por QR</h1>
+  <p>Vista previa con datos de ejemplo: los botones simulan el flujo.</p>
+</div>
+
+<nav class="tabs" id="tabs">
+  <button data-v="marcar" class="on">1. Marcar con código</button>
+  <button data-v="admin">2. Panel admin</button>
+</nav>
+
+<!-- 1. Marcación con código -->
+<section class="vista on" id="v-marcar">
+  <p class="nota">El empleado escanea el QR de la sede, escribe su código y pulsa <b>Registrar</b>. Sin correo ni contraseña.
+    Códigos de prueba: <code>1234</code> (Laura Gómez) y <code>5678</code> (Andrés Ríos). Un código que no existe muestra error,
+    y repetir el mismo código antes de 5 minutos también.</p>
+  <div class="telefono">
+    <div class="barra-url">ambar.app/c/0000…00e1?sede=5ede…0001</div>
+    <div class="pantalla col gap20">
+      <header style="text-align:center">
+        <h2>Control de asistencia</h2>
+        <p class="sub">Sede: <b>Bodega principal</b></p>
+      </header>
+      <form class="col" onsubmit="event.preventDefault(); registrar()">
+        <label style="text-align:center">Escribe tu código
+          <input id="codigo" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="••••"
+            style="font-size:32px;letter-spacing:12px;text-align:center;padding:14px">
+        </label>
+        <button class="grande" id="btnMarcar" type="submit">Registrar</button>
+      </form>
+      <div id="resultado" style="display:none"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. Panel admin -->
+<section class="vista" id="v-admin">
+  <p class="nota">Panel en <code>/admin/asistencia</code>: crear o editar sedes (nombre, latitud, longitud, radio) y ver los registros de la empresa. El permiso del ERP queda marcado como TODO.</p>
+  <div class="escritorio">
+    <div class="barra-url">ambar.app/admin/asistencia</div>
+    <div class="pantalla col" style="gap:32px">
+      <header class="fila"><h2 style="font-size:24px">Asistencia — administración</h2><button class="btn sm">Cerrar sesión</button></header>
+      <p class="aviso ok" id="msgAdmin" style="display:none"></p>
+      <div class="grid2">
+        <form class="card col" id="formSede" onsubmit="event.preventDefault(); guardarSede()">
+          <h3 id="tituloForm">Nueva sede</h3>
+          <label>Nombre <input id="fNombre" required></label>
+          <div class="grid2i">
+            <label>Latitud <input id="fLat" type="number" step="any" required></label>
+            <label>Longitud <input id="fLon" type="number" step="any" required></label>
+          </div>
+          <label>Radio permitido (metros) <input id="fRadio" type="number" value="100" required></label>
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+            <button class="btn dark" type="submit" id="btnGuardar">Crear sede</button>
+            <button class="btn" type="button" onclick="fLat.value='6.244203';fLon.value='-75.581212'">Usar mi ubicación actual</button>
+            <button class="btn" type="button" id="btnCancelar" style="display:none;border:0" onclick="limpiarForm()">Cancelar</button>
+          </div>
+        </form>
+        <div class="card">
+          <h3 style="margin-bottom:12px">Sedes</h3>
+          <ul class="sedes" id="sedes"></ul>
+        </div>
+      </div>
+      <section class="card">
+        <div class="fila" style="margin-bottom:12px"><h3>Registros de la empresa</h3><button class="btn sm">Actualizar</button></div>
+        <div class="tabla">
+          <table>
+            <thead><tr><th>Fecha</th><th>Usuario</th><th>Tipo</th><th>Sede</th><th>Distancia</th></tr></thead>
+            <tbody id="tabla"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<script>
+  const fecha = (d) => d.toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
+  const hace = (min) => new Date(Date.now() - min * 60000);
+
+  function mostrar(v) {
+    document.querySelectorAll('.vista').forEach((s) => s.classList.toggle('on', s.id === 'v-' + v));
+    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  }
+  document.querySelectorAll('#tabs button').forEach((b) => b.onclick = () => mostrar(b.dataset.v));
+
+  // --- Marcación con código (simulada) ---
+  const empleados = { '1234': { nombre: 'Laura', ultimo: null, tipo: null }, '5678': { nombre: 'Andrés', ultimo: null, tipo: null } };
+  const hora = (d) => d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+
+  function registrar() {
+    const cod = codigo.value.trim();
+    if (!cod) { codigo.focus(); return; }
+    btnMarcar.disabled = true; btnMarcar.textContent = 'Verificando…';
+    resultado.style.display = 'none';
+    setTimeout(() => {
+      btnMarcar.disabled = false; btnMarcar.textContent = 'Registrar';
+      const e = empleados[cod];
+      let html;
+      if (!e) {
+        html = `<p class="aviso error" style="text-align:center">Código no válido. Verifícalo e intenta de nuevo.</p>`;
+      } else if (e.ultimo && Date.now() - e.ultimo < 5 * 60000) {
+        const s = Math.floor((Date.now() - e.ultimo) / 1000);
+        html = `<p class="aviso error" style="text-align:center">${e.nombre}, ya marcaste ${e.tipo} hace ${s} s. Espera 5 minutos para volver a marcar.</p>`;
+      } else {
+        e.tipo = e.tipo === 'entrada' ? 'salida' : 'entrada';
+        e.ultimo = Date.now();
+        const color = e.tipo === 'entrada' ? '#059669' : '#b45309';
+        html = `<div class="card" style="text-align:center;border-color:${color}">
+          <div style="width:64px;height:64px;margin:0 auto 12px;border-radius:50%;background:${color};color:#fff;font-size:36px;line-height:64px">✓</div>
+          <p style="margin:0;font-size:22px;font-weight:600">¡Perfecto, ${e.nombre}!</p>
+          <p style="margin:6px 0 0;font-size:18px">Ya marcaste <b style="color:${color}">${e.tipo}</b></p>
+          <p class="gris" style="margin:6px 0 0;font-size:14px">${hora(new Date())} · Bodega principal</p>
+        </div>`;
+        tabla.insertAdjacentHTML('afterbegin', `<tr><td style="color:#374151">${fecha(new Date())}</td><td>${e.nombre}</td><td>${e.tipo === 'entrada' ? 'Entrada' : 'Salida'}</td><td style="color:#374151">Bodega principal</td><td class="gris">—</td></tr>`);
+      }
+      codigo.value = '';
+      resultado.innerHTML = html; resultado.style.display = 'block';
+    }, 700);
+  }
+
+  // --- Panel admin (simulado) ---
+  let sedes = [
+    { id: '5ede0000-…-0001', nombre: 'Bodega principal', lat: 6.244203, lon: -75.581212, radio: 100 },
+    { id: '5ede0000-…-0002', nombre: 'Oficina centro', lat: 6.251840, lon: -75.563590, radio: 150 },
+  ];
+  let editando = null;
+  function pintarSedes() {
+    document.getElementById('sedes').innerHTML = sedes.map((s, i) => `
+      <li>
+        <div class="fila"><strong>${s.nombre}</strong>
+          <span style="display:flex;gap:8px"><button class="link azul" onclick="editar(${i})">Editar</button><button class="link rojo" onclick="borrar(${i})">Eliminar</button></span></div>
+        <span class="gris">${s.lat}, ${s.lon} · radio ${s.radio} m</span>
+        <span class="qr">Enlace para el QR: https://ambar.app/c/00000000-0000-0000-0000-0000000000e1?sede=${s.id}</span>
+      </li>`).join('') || '<p class="gris" style="font-size:14px">No hay sedes registradas.</p>';
+  }
+  function avisoAdmin(t, ok = true) { msgAdmin.className = 'aviso ' + (ok ? 'ok' : 'error'); msgAdmin.textContent = t; msgAdmin.style.display = 'block'; }
+  function editar(i) {
+    editando = i; const s = sedes[i];
+    fNombre.value = s.nombre; fLat.value = s.lat; fLon.value = s.lon; fRadio.value = s.radio;
+    tituloForm.textContent = 'Editar sede'; btnGuardar.textContent = 'Guardar cambios'; btnCancelar.style.display = 'inline-block';
+  }
+  function limpiarForm() {
+    editando = null; formSede.reset(); fRadio.value = 100;
+    tituloForm.textContent = 'Nueva sede'; btnGuardar.textContent = 'Crear sede'; btnCancelar.style.display = 'none';
+  }
+  function guardarSede() {
+    const s = { nombre: fNombre.value.trim(), lat: +fLat.value, lon: +fLon.value, radio: Math.round(+fRadio.value) };
+    if (editando === null) { sedes.push({ id: '5ede0000-…-000' + (sedes.length + 1), ...s }); avisoAdmin(`Sede "${s.nombre}" creada.`); }
+    else { sedes[editando] = { ...sedes[editando], ...s }; avisoAdmin(`Sede "${s.nombre}" actualizada.`); }
+    limpiarForm(); pintarSedes();
+  }
+  function borrar(i) {
+    const s = sedes[i];
+    if (!confirm(`¿Eliminar la sede "${s.nombre}"?`)) return;
+    if (i === 0) { avisoAdmin('No se puede eliminar una sede que ya tiene registros.', false); return; }
+    sedes.splice(i, 1); pintarSedes(); avisoAdmin(`Sede "${s.nombre}" eliminada.`);
+  }
+  pintarSedes();
+
+  const filas = [
+    ['Laura Gómez', 'entrada', 'Bodega principal', 33, 8], ['Andrés Ríos', 'entrada', 'Oficina centro', 12, 22],
+    ['Laura Gómez', 'salida', 'Bodega principal', 41, 60 * 15], ['Andrés Ríos', 'salida', 'Oficina centro', 18, 60 * 16],
+    ['Marcela Pérez', 'entrada', 'Bodega principal', 76, 60 * 23], ['Laura Gómez', 'entrada', 'Bodega principal', 27, 60 * 24],
+    ['Andrés Ríos', 'entrada', 'Oficina centro', 9, 60 * 25],
+  ];
+  tabla.innerHTML = filas.map(([u, t, s, d, m]) =>
+    `<tr><td style="color:#374151">${fecha(hace(m))}</td><td>${u}</td><td>${t === 'entrada' ? 'Entrada' : 'Salida'}</td><td style="color:#374151">${s}</td><td class="gris">${d} m</td></tr>`).join('');
+</script>
+</body>
+</html>
