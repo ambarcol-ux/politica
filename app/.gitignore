@@ -1,2 +1,7 @@
 node_modules/
 .wasp/
+
+# Secretos locales
+.env
+.env.server
+.env.client

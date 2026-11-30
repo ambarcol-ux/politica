@@ -3,21 +3,21 @@ import { routes } from "wasp/client/router";
 
 export const userMenuItems = [
   {
-    name: "AI Scheduler (Demo App)",
-    to: routes.DemoAppRoute.to,
+    name: "Mi campaña",
+    to: routes.CampaignRoute.to,
     icon: LayoutDashboard,
     isAdminOnly: false,
     isAuthRequired: true,
   },
   {
-    name: "Account Settings",
+    name: "Mi cuenta",
     to: routes.AccountRoute.to,
     icon: Settings,
     isAuthRequired: false,
     isAdminOnly: false,
   },
   {
-    name: "Admin Dashboard",
+    name: "Administración",
     to: routes.AdminRoute.to,
     icon: Shield,
     isAuthRequired: false,

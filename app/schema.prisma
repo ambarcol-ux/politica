@@ -26,6 +26,11 @@ model User {
   contactFormMessages       ContactFormMessage[]
   tasks                     Task[]
   files                     File[]
+
+  // Campaña política: cada cuenta administra su propia campaña.
+  leaders                   Leader[]
+  voters                    Voter[]
+  campaignEvents            CampaignEvent[]
 }
 
 model ProcessedWebhookEvent {
@@ -116,4 +121,89 @@ model ContactFormMessage {
   content                   String
   isRead                    Boolean         @default(false)
   repliedAt                 DateTime?
+}
+
+// ---------------------------------------------------------------------------
+// Campaña política
+// ---------------------------------------------------------------------------
+
+// Líder o coordinador que trae votantes. `parent` permite armar la pirámide
+// (coordinador -> líder -> sublíder).
+model Leader {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  user                      User            @relation(fields: [userId], references: [id])
+  userId                    String
+
+  fullName                  String
+  documentId                String?         // cédula
+  phone                     String?
+  zone                      String?         // comuna, barrio o municipio que cubre
+  voteGoal                  Int             @default(0)
+
+  parent                    Leader?         @relation("LeaderHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  parentId                  String?
+  children                  Leader[]        @relation("LeaderHierarchy")
+
+  voters                    Voter[]
+
+  @@index([userId])
+}
+
+// Votante o simpatizante. La cédula es única dentro de cada campaña.
+model Voter {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  user                      User            @relation(fields: [userId], references: [id])
+  userId                    String
+
+  documentId                String          // cédula
+  fullName                  String
+  phone                     String?
+  neighborhood              String?         // barrio / vereda
+  pollingStation            String?         // puesto de votación
+  pollingTable              String?         // mesa
+  status                    String          @default("simpatizante") // 'simpatizante' | 'confirmado' | 'voto'
+  notes                     String?
+
+  leader                    Leader?         @relation(fields: [leaderId], references: [id], onDelete: SetNull)
+  leaderId                  String?
+
+  attendances               EventAttendance[]
+
+  @@unique([userId, documentId])
+  @@index([userId])
+}
+
+// Reunión, caravana, foro... Cada evento tiene un QR público en /e/:eventId.
+model CampaignEvent {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  user                      User            @relation(fields: [userId], references: [id])
+  userId                    String
+
+  name                      String
+  place                     String?
+  startsAt                  DateTime
+  isOpen                    Boolean         @default(true) // si acepta registros por QR
+
+  attendances               EventAttendance[]
+
+  @@index([userId])
+}
+
+model EventAttendance {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  event                     CampaignEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId                   String
+
+  voter                     Voter           @relation(fields: [voterId], references: [id], onDelete: Cascade)
+  voterId                   String
+
+  @@unique([eventId, voterId])
 }

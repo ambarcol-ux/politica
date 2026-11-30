@@ -27,12 +27,17 @@ export function App() {
     ? marketingNavigationItems
     : demoNavigationitems;
 
+  // La página pública del QR (/e/:eventId) se ve sin menú ni banner de cookies:
+  // en el celular el banner tapa el botón de registrar.
+  const isPublicCheckIn = location.pathname.startsWith("/e/");
+
   const shouldDisplayAppNavBar = useMemo(() => {
     return (
       location.pathname !== routes.LoginRoute.build() &&
-      location.pathname !== routes.SignupRoute.build()
+      location.pathname !== routes.SignupRoute.build() &&
+      !isPublicCheckIn
     );
-  }, [location]);
+  }, [location, isPublicCheckIn]);
 
   const isAdminDashboard = useMemo(() => {
     return location.pathname.startsWith(routes.AdminRoute.to);
@@ -65,7 +70,7 @@ export function App() {
         )}
       </div>
       <Toaster position="bottom-right" />
-      <CookieConsentBanner />
+      {!isPublicCheckIn && <CookieConsentBanner />}
     </>
   );
 }
