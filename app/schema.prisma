@@ -27,10 +27,10 @@ model User {
   tasks                     Task[]
   files                     File[]
 
-  // Campaña política: cada cuenta administra su propia campaña.
-  leaders                   Leader[]
-  voters                    Voter[]
-  campaignEvents            CampaignEvent[]
+  // Campañas a las que pertenece (con su rol) y la que tiene abierta.
+  campaignMemberships       CampaignMember[]
+  activeCampaignId          String?
+  registeredVoters          Voter[]         @relation("VoterRegisteredBy")
 }
 
 model ProcessedWebhookEvent {
@@ -127,19 +127,58 @@ model ContactFormMessage {
 // Campaña política
 // ---------------------------------------------------------------------------
 
+// Una campaña (un candidato). Sus votantes, líderes y eventos solo los ven
+// sus miembros.
+model Campaign {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  name                      String          // nombre corto de la campaña
+  candidateName             String
+  office                    String          // 'alcaldia' | 'concejo' | 'asamblea' | 'gobernacion' | 'otro'
+  municipality              String?
+  department                String?
+  slogan                    String?
+
+  members                   CampaignMember[]
+  leaders                   Leader[]
+  voters                    Voter[]
+  events                    CampaignEvent[]
+}
+
+// Usuario dentro de una campaña. Rol: 'owner' (candidato o dueño),
+// 'coordinador', 'digitador' o 'lider'. Un líder queda atado a su ficha de
+// Leader y solo ve a su gente.
+model CampaignMember {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  campaign                  Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaignId                String
+  user                      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId                    String
+
+  role                      String
+  leader                    Leader?         @relation(fields: [leaderId], references: [id], onDelete: SetNull)
+  leaderId                  String?
+
+  @@unique([campaignId, userId])
+  @@index([userId])
+}
+
 // Líder o coordinador que trae votantes. `parent` permite armar la pirámide
 // (coordinador -> líder -> sublíder).
 model Leader {
   id                        String          @id @default(uuid())
   createdAt                 DateTime        @default(now())
 
-  user                      User            @relation(fields: [userId], references: [id])
-  userId                    String
+  campaign                  Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaignId                String
 
   fullName                  String
   documentId                String?         // cédula
   phone                     String?
-  zone                      String?         // comuna, barrio o municipio que cubre
+  zone                      String?         // barrio, vereda o comuna que cubre
   voteGoal                  Int             @default(0)
 
   parent                    Leader?         @relation("LeaderHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
@@ -147,8 +186,9 @@ model Leader {
   children                  Leader[]        @relation("LeaderHierarchy")
 
   voters                    Voter[]
+  members                   CampaignMember[]
 
-  @@index([userId])
+  @@index([campaignId])
 }
 
 // Votante o simpatizante. La cédula es única dentro de cada campaña.
@@ -156,8 +196,8 @@ model Voter {
   id                        String          @id @default(uuid())
   createdAt                 DateTime        @default(now())
 
-  user                      User            @relation(fields: [userId], references: [id])
-  userId                    String
+  campaign                  Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaignId                String
 
   documentId                String          // cédula
   fullName                  String
@@ -171,10 +211,14 @@ model Voter {
   leader                    Leader?         @relation(fields: [leaderId], references: [id], onDelete: SetNull)
   leaderId                  String?
 
+  // Quién lo registró (null si llegó por el QR de un evento).
+  registeredBy              User?           @relation("VoterRegisteredBy", fields: [registeredById], references: [id], onDelete: SetNull)
+  registeredById            String?
+
   attendances               EventAttendance[]
 
-  @@unique([userId, documentId])
-  @@index([userId])
+  @@unique([campaignId, documentId])
+  @@index([campaignId])
 }
 
 // Reunión, caravana, foro... Cada evento tiene un QR público en /e/:eventId.
@@ -182,8 +226,8 @@ model CampaignEvent {
   id                        String          @id @default(uuid())
   createdAt                 DateTime        @default(now())
 
-  user                      User            @relation(fields: [userId], references: [id])
-  userId                    String
+  campaign                  Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaignId                String
 
   name                      String
   place                     String?
@@ -192,7 +236,7 @@ model CampaignEvent {
 
   attendances               EventAttendance[]
 
-  @@index([userId])
+  @@index([campaignId])
 }
 
 model EventAttendance {

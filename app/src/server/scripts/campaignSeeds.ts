@@ -53,9 +53,25 @@ export async function seedCampaignDemo(prisma: PrismaClient) {
     },
   });
 
+  const campaign = await prisma.campaign.create({
+    data: {
+      name: "Campaña demo",
+      candidateName: "Candidata Demo",
+      office: "alcaldia",
+      municipality: "San Martín",
+      department: "Meta",
+      slogan: "Datos de ejemplo",
+      members: { create: { userId: user.id, role: "owner" } },
+    },
+  });
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { activeCampaignId: campaign.id },
+  });
+
   const coordinator = await prisma.leader.create({
     data: {
-      userId: user.id,
+      campaignId: campaign.id,
       fullName: "Marta Lucía Restrepo",
       phone: "300 555 0101",
       zone: "Coordinación general",
@@ -67,7 +83,7 @@ export async function seedCampaignDemo(prisma: PrismaClient) {
     leaders.push(
       await prisma.leader.create({
         data: {
-          userId: user.id,
+          campaignId: campaign.id,
           fullName: faker.person.fullName(),
           documentId: String(43_000_000 + i * 1_234),
           phone: `3${faker.string.numeric(2)} ${faker.string.numeric(3)} ${faker.string.numeric(4)}`,
@@ -84,7 +100,8 @@ export async function seedCampaignDemo(prisma: PrismaClient) {
     voters.push(
       await prisma.voter.create({
         data: {
-          userId: user.id,
+          campaignId: campaign.id,
+          registeredById: user.id,
           documentId: String(faker.number.int({ min: 1_000_000, max: 1_199_999_999 })),
           fullName: faker.person.fullName(),
           phone: faker.helpers.maybe(() => `3${faker.string.numeric(2)} ${faker.string.numeric(3)} ${faker.string.numeric(4)}`, {
@@ -114,7 +131,7 @@ export async function seedCampaignDemo(prisma: PrismaClient) {
   for (const ev of events) {
     const created = await prisma.campaignEvent.create({
       data: {
-        userId: user.id,
+        campaignId: campaign.id,
         name: ev.name,
         place: ev.place,
         startsAt: faker.date.soon({ days: 1, refDate: new Date(Date.now() + ev.days * 86_400_000) }),

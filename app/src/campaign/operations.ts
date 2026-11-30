@@ -1,4 +1,5 @@
 import type {
+  Campaign,
   CampaignEvent,
   EventAttendance,
   Leader,
@@ -6,6 +7,7 @@ import type {
 } from "wasp/entities";
 import { HttpError } from "wasp/server";
 import type {
+  CreateCampaign,
   CreateCampaignEvent,
   CreateLeader,
   CreateVoter,
@@ -14,24 +16,31 @@ import type {
   DeleteVoter,
   GetCampaignEvents,
   GetCampaignSummary,
+  GetCurrentCampaign,
   GetEventAttendance,
   GetLeaders,
   GetPublicEvent,
   GetVoters,
   RegisterAttendance,
+  SwitchCampaign,
   ToggleCampaignEvent,
+  UpdateCampaign,
   UpdateVoter,
 } from "wasp/server/operations";
 import * as z from "zod";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
-import { VOTER_STATUSES } from "./constants";
-
-function requireUser<T extends { user?: { id: string } }>(context: T) {
-  if (!context.user) {
-    throw new HttpError(401, "Debes iniciar sesión.");
-  }
-  return context.user;
-}
+import {
+  leaderScope,
+  requireMembership,
+  requireUser,
+  voterScope,
+} from "./access";
+import {
+  MANAGER_ROLES,
+  OFFICES,
+  VOTER_STATUSES,
+  type Role,
+} from "./constants";
 
 const optionalText = z
   .string()
@@ -45,6 +54,119 @@ const documentIdSchema = z
   .string()
   .transform((v) => v.replace(/\D/g, ""))
   .pipe(z.string().min(4, "Cédula no válida").max(15, "Cédula no válida"));
+
+const idSchema = z.object({ id: z.string().uuid() });
+
+//#region Campaña actual
+
+export type CurrentCampaign = {
+  campaign: Campaign;
+  role: Role;
+  leaderId: string | null;
+  leaderName: string | null;
+  memberships: {
+    campaignId: string;
+    name: string;
+    candidateName: string;
+    role: Role;
+  }[];
+} | null;
+
+export const getCurrentCampaign: GetCurrentCampaign<
+  void,
+  CurrentCampaign
+> = async (_args, context) => {
+  const user = requireUser(context);
+  const memberships = await context.entities.CampaignMember.findMany({
+    where: { userId: user.id },
+    include: { campaign: true, leader: { select: { fullName: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  if (memberships.length === 0) return null;
+
+  const active =
+    memberships.find((m) => m.campaignId === user.activeCampaignId) ??
+    memberships[0];
+  return {
+    campaign: active.campaign,
+    role: active.role as Role,
+    leaderId: active.leaderId,
+    leaderName: active.leader?.fullName ?? null,
+    memberships: memberships.map((m) => ({
+      campaignId: m.campaignId,
+      name: m.campaign.name,
+      candidateName: m.campaign.candidateName,
+      role: m.role as Role,
+    })),
+  };
+};
+
+const campaignInputSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  candidateName: z.string().trim().min(2).max(120),
+  office: z.enum(OFFICES),
+  municipality: optionalText,
+  department: optionalText,
+  slogan: optionalText,
+});
+
+export const createCampaign: CreateCampaign<
+  z.input<typeof campaignInputSchema>,
+  Campaign
+> = async (rawArgs, context) => {
+  const user = requireUser(context);
+  const data = ensureArgsSchemaOrThrowHttpError(campaignInputSchema, rawArgs);
+  const campaign = await context.entities.Campaign.create({
+    data: {
+      ...data,
+      members: { create: { userId: user.id, role: "owner" } },
+    },
+  });
+  await context.entities.User.update({
+    where: { id: user.id },
+    data: { activeCampaignId: campaign.id },
+  });
+  return campaign;
+};
+
+export const updateCampaign: UpdateCampaign<
+  z.input<typeof campaignInputSchema>,
+  Campaign
+> = async (rawArgs, context) => {
+  const m = await requireMembership(context, ["owner"]);
+  const data = ensureArgsSchemaOrThrowHttpError(campaignInputSchema, rawArgs);
+  return context.entities.Campaign.update({
+    where: { id: m.campaignId },
+    data: {
+      ...data,
+      // Los campos opcionales vacíos se guardan como null.
+      municipality: data.municipality ?? null,
+      department: data.department ?? null,
+      slogan: data.slogan ?? null,
+    },
+  });
+};
+
+export const switchCampaign: SwitchCampaign<{ campaignId: string }, void> = async (
+  rawArgs,
+  context,
+) => {
+  const user = requireUser(context);
+  const { campaignId } = ensureArgsSchemaOrThrowHttpError(
+    z.object({ campaignId: z.string().uuid() }),
+    rawArgs,
+  );
+  const membership = await context.entities.CampaignMember.findUnique({
+    where: { campaignId_userId: { campaignId, userId: user.id } },
+  });
+  if (!membership) throw new HttpError(403, "No perteneces a esa campaña.");
+  await context.entities.User.update({
+    where: { id: user.id },
+    data: { activeCampaignId: campaignId },
+  });
+};
+
+//#endregion
 
 //#region Resumen
 
@@ -72,27 +194,30 @@ export const getCampaignSummary: GetCampaignSummary<
   void,
   CampaignSummary
 > = async (_args, context) => {
-  const user = requireUser(context);
-  const where = { userId: user.id };
+  const m = await requireMembership(context);
+  const voterWhere = voterScope(m);
+  const eventWhere = { campaignId: m.campaignId };
 
   const [totalVoters, statusGroups, leaders, totalEvents, totalAttendances, hoods] =
     await Promise.all([
-      context.entities.Voter.count({ where }),
+      context.entities.Voter.count({ where: voterWhere }),
       context.entities.Voter.groupBy({
         by: ["status"],
-        where,
+        where: voterWhere,
         _count: { _all: true },
       }),
       context.entities.Leader.findMany({
-        where,
+        where: leaderScope(m),
         orderBy: { fullName: "asc" },
         include: { voters: { select: { status: true } } },
       }),
-      context.entities.CampaignEvent.count({ where }),
-      context.entities.EventAttendance.count({ where: { event: where } }),
+      context.entities.CampaignEvent.count({ where: eventWhere }),
+      context.entities.EventAttendance.count({
+        where: { event: eventWhere, voter: voterWhere },
+      }),
       context.entities.Voter.groupBy({
         by: ["neighborhood"],
-        where: { ...where, neighborhood: { not: null } },
+        where: { ...voterWhere, neighborhood: { not: null } },
         _count: { _all: true },
         orderBy: { _count: { neighborhood: "desc" } },
         take: 8,
@@ -135,13 +260,14 @@ const getVotersSchema = z.object({
 
 export type VoterWithLeader = Voter & {
   leader: Pick<Leader, "id" | "fullName"> | null;
+  registeredBy: { email: string | null } | null;
 };
 
 export const getVoters: GetVoters<
   z.infer<typeof getVotersSchema>,
   VoterWithLeader[]
 > = async (rawArgs, context) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context);
   const { search, leaderId, status } = ensureArgsSchemaOrThrowHttpError(
     getVotersSchema,
     rawArgs ?? {},
@@ -149,20 +275,24 @@ export const getVoters: GetVoters<
 
   return context.entities.Voter.findMany({
     where: {
-      userId: user.id,
-      leaderId,
-      status,
-      ...(search
-        ? {
-            OR: [
-              { fullName: { contains: search, mode: "insensitive" } },
-              { documentId: { contains: search.replace(/\D/g, "") || search } },
-              { neighborhood: { contains: search, mode: "insensitive" } },
-            ],
-          }
-        : {}),
+      AND: [
+        voterScope(m),
+        { leaderId, status },
+        search
+          ? {
+              OR: [
+                { fullName: { contains: search, mode: "insensitive" } },
+                { documentId: { contains: search.replace(/\D/g, "") || search } },
+                { neighborhood: { contains: search, mode: "insensitive" } },
+              ],
+            }
+          : {},
+      ],
     },
-    include: { leader: { select: { id: true, fullName: true } } },
+    include: {
+      leader: { select: { id: true, fullName: true } },
+      registeredBy: { select: { email: true } },
+    },
     orderBy: { createdAt: "desc" },
     take: 500,
   });
@@ -180,14 +310,14 @@ const voterInputSchema = z.object({
   leaderId: z.string().uuid().optional().nullable(),
 });
 
-async function ensureLeaderBelongsToUser(
+async function ensureLeaderInCampaign(
   leaderId: string | null | undefined,
-  userId: string,
+  campaignId: string,
   leaderEntity: { findFirst: (args: any) => Promise<Leader | null> },
 ) {
   if (!leaderId) return;
   const leader = await leaderEntity.findFirst({
-    where: { id: leaderId, userId },
+    where: { id: leaderId, campaignId },
   });
   if (!leader) throw new HttpError(404, "Líder no encontrado.");
 }
@@ -196,28 +326,35 @@ export const createVoter: CreateVoter<
   z.input<typeof voterInputSchema>,
   Voter
 > = async (rawArgs, context) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context);
   const data = ensureArgsSchemaOrThrowHttpError(voterInputSchema, rawArgs);
-  await ensureLeaderBelongsToUser(
-    data.leaderId,
-    user.id,
-    context.entities.Leader,
-  );
+
+  // Un líder siempre registra votantes a su propio nombre.
+  if (m.role === "lider") {
+    if (!m.leaderId) {
+      throw new HttpError(403, "Tu usuario no tiene una ficha de líder asignada.");
+    }
+    data.leaderId = m.leaderId;
+  }
+  await ensureLeaderInCampaign(data.leaderId, m.campaignId, context.entities.Leader);
 
   const existing = await context.entities.Voter.findUnique({
     where: {
-      userId_documentId: { userId: user.id, documentId: data.documentId },
+      campaignId_documentId: {
+        campaignId: m.campaignId,
+        documentId: data.documentId,
+      },
     },
   });
   if (existing) {
     throw new HttpError(
       409,
-      `La cédula ${data.documentId} ya está registrada (${existing.fullName}).`,
+      `La cédula ${data.documentId} ya está registrada en la campaña.`,
     );
   }
 
   return context.entities.Voter.create({
-    data: { ...data, userId: user.id },
+    data: { ...data, campaignId: m.campaignId, registeredById: m.userId },
   });
 };
 
@@ -231,34 +368,33 @@ export const updateVoter: UpdateVoter<
   z.infer<typeof updateVoterSchema>,
   Voter
 > = async (rawArgs, context) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context);
   const { id, ...data } = ensureArgsSchemaOrThrowHttpError(
     updateVoterSchema,
     rawArgs,
   );
-  await ensureLeaderBelongsToUser(
-    data.leaderId,
-    user.id,
-    context.entities.Leader,
-  );
+  if (m.role === "lider" && data.leaderId !== undefined) {
+    throw new HttpError(403, "Un líder no puede reasignar votantes.");
+  }
+  await ensureLeaderInCampaign(data.leaderId, m.campaignId, context.entities.Leader);
 
   const { count } = await context.entities.Voter.updateMany({
-    where: { id, userId: user.id },
+    where: { id, ...voterScope(m) },
     data,
   });
   if (count === 0) throw new HttpError(404, "Votante no encontrado.");
   return context.entities.Voter.findUniqueOrThrow({ where: { id } });
 };
 
-const idSchema = z.object({ id: z.string().uuid() });
-
 export const deleteVoter: DeleteVoter<{ id: string }, void> = async (
   rawArgs,
   context,
 ) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context, MANAGER_ROLES);
   const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
-  await context.entities.Voter.deleteMany({ where: { id, userId: user.id } });
+  await context.entities.Voter.deleteMany({
+    where: { id, campaignId: m.campaignId },
+  });
 };
 
 //#endregion
@@ -274,9 +410,9 @@ export const getLeaders: GetLeaders<void, LeaderWithCounts[]> = async (
   _args,
   context,
 ) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context);
   return context.entities.Leader.findMany({
-    where: { userId: user.id },
+    where: leaderScope(m),
     include: {
       parent: { select: { id: true, fullName: true } },
       _count: { select: { voters: true, children: true } },
@@ -298,24 +434,24 @@ export const createLeader: CreateLeader<
   z.input<typeof leaderInputSchema>,
   Leader
 > = async (rawArgs, context) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context, MANAGER_ROLES);
   const data = ensureArgsSchemaOrThrowHttpError(leaderInputSchema, rawArgs);
-  await ensureLeaderBelongsToUser(
-    data.parentId,
-    user.id,
-    context.entities.Leader,
-  );
-  return context.entities.Leader.create({ data: { ...data, userId: user.id } });
+  await ensureLeaderInCampaign(data.parentId, m.campaignId, context.entities.Leader);
+  return context.entities.Leader.create({
+    data: { ...data, campaignId: m.campaignId },
+  });
 };
 
 export const deleteLeader: DeleteLeader<{ id: string }, void> = async (
   rawArgs,
   context,
 ) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context, MANAGER_ROLES);
   const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
   // Los votantes y sublíderes quedan sin líder (onDelete: SetNull).
-  await context.entities.Leader.deleteMany({ where: { id, userId: user.id } });
+  await context.entities.Leader.deleteMany({
+    where: { id, campaignId: m.campaignId },
+  });
 };
 
 //#endregion
@@ -330,9 +466,9 @@ export const getCampaignEvents: GetCampaignEvents<
   void,
   EventWithCount[]
 > = async (_args, context) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context, MANAGER_ROLES);
   return context.entities.CampaignEvent.findMany({
-    where: { userId: user.id },
+    where: { campaignId: m.campaignId },
     include: { _count: { select: { attendances: true } } },
     orderBy: { startsAt: "desc" },
   });
@@ -348,10 +484,10 @@ export const createCampaignEvent: CreateCampaignEvent<
   { name: string; place?: string; startsAt: Date },
   CampaignEvent
 > = async (rawArgs, context) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context, MANAGER_ROLES);
   const data = ensureArgsSchemaOrThrowHttpError(eventInputSchema, rawArgs);
   return context.entities.CampaignEvent.create({
-    data: { ...data, userId: user.id },
+    data: { ...data, campaignId: m.campaignId },
   });
 };
 
@@ -359,10 +495,10 @@ export const toggleCampaignEvent: ToggleCampaignEvent<
   { id: string },
   void
 > = async (rawArgs, context) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context, MANAGER_ROLES);
   const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
   const event = await context.entities.CampaignEvent.findFirst({
-    where: { id, userId: user.id },
+    where: { id, campaignId: m.campaignId },
   });
   if (!event) throw new HttpError(404, "Evento no encontrado.");
   await context.entities.CampaignEvent.update({
@@ -375,10 +511,10 @@ export const deleteCampaignEvent: DeleteCampaignEvent<
   { id: string },
   void
 > = async (rawArgs, context) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context, MANAGER_ROLES);
   const { id } = ensureArgsSchemaOrThrowHttpError(idSchema, rawArgs);
   await context.entities.CampaignEvent.deleteMany({
-    where: { id, userId: user.id },
+    where: { id, campaignId: m.campaignId },
   });
 };
 
@@ -390,13 +526,13 @@ export const getEventAttendance: GetEventAttendance<
   { eventId: string },
   { event: CampaignEvent; attendances: AttendanceRow[] }
 > = async (rawArgs, context) => {
-  const user = requireUser(context);
+  const m = await requireMembership(context, MANAGER_ROLES);
   const { eventId } = ensureArgsSchemaOrThrowHttpError(
     z.object({ eventId: z.string().uuid() }),
     rawArgs,
   );
   const event = await context.entities.CampaignEvent.findFirst({
-    where: { id: eventId, userId: user.id },
+    where: { id: eventId, campaignId: m.campaignId },
   });
   if (!event) throw new HttpError(404, "Evento no encontrado.");
 
@@ -423,7 +559,12 @@ export const getEventAttendance: GetEventAttendance<
 export type PublicEvent = Pick<
   CampaignEvent,
   "id" | "name" | "place" | "startsAt" | "isOpen"
->;
+> & {
+  campaign: Pick<
+    Campaign,
+    "candidateName" | "office" | "municipality" | "slogan"
+  >;
+};
 
 export const getPublicEvent: GetPublicEvent<
   { eventId: string },
@@ -435,7 +576,21 @@ export const getPublicEvent: GetPublicEvent<
   );
   const event = await context.entities.CampaignEvent.findUnique({
     where: { id: eventId },
-    select: { id: true, name: true, place: true, startsAt: true, isOpen: true },
+    select: {
+      id: true,
+      name: true,
+      place: true,
+      startsAt: true,
+      isOpen: true,
+      campaign: {
+        select: {
+          candidateName: true,
+          office: true,
+          municipality: true,
+          slogan: true,
+        },
+      },
+    },
   });
   if (!event) throw new HttpError(404, "Evento no encontrado.");
   return event;
@@ -473,7 +628,10 @@ export const registerAttendance: RegisterAttendance<
 
   let voter = await context.entities.Voter.findUnique({
     where: {
-      userId_documentId: { userId: event.userId, documentId: args.documentId },
+      campaignId_documentId: {
+        campaignId: event.campaignId,
+        documentId: args.documentId,
+      },
     },
   });
 
@@ -481,7 +639,7 @@ export const registerAttendance: RegisterAttendance<
     if (!args.fullName) return { status: "needs_data" };
     voter = await context.entities.Voter.create({
       data: {
-        userId: event.userId,
+        campaignId: event.campaignId,
         documentId: args.documentId,
         fullName: args.fullName,
         phone: args.phone,

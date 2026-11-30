@@ -10,8 +10,13 @@ import {
 import { Link, routes } from "wasp/client/router";
 import { Button } from "../client/components/ui/button";
 import { toast } from "../client/hooks/use-toast";
-import { CampaignLayout, errorMessage, formatNumber } from "./CampaignLayout";
-import { Field } from "./VotersPage";
+import {
+  CampaignLayout,
+  TextField as Field,
+  errorMessage,
+  formatNumber,
+} from "./CampaignLayout";
+import { MANAGER_ROLES } from "./constants";
 
 export const checkInUrl = (eventId: string) =>
   `${window.location.origin}${routes.PublicCheckInRoute.build({ params: { eventId } })}`;
@@ -47,6 +52,7 @@ export function EventsPage() {
     <CampaignLayout
       title="Eventos"
       description="Reuniones y actividades. Cada evento tiene un QR: los asistentes lo escanean y marcan con su cédula."
+      allowedRoles={MANAGER_ROLES}
     >
       <form
         onSubmit={handleSubmit}

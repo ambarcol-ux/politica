@@ -7,10 +7,10 @@ import {
 } from "wasp/client/operations";
 import { Button } from "../client/components/ui/button";
 import { Input } from "../client/components/ui/input";
-import { errorMessage } from "./CampaignLayout";
+import { TextField as Field, errorMessage } from "./CampaignLayout";
+import { officeLabel } from "./constants";
 import { formatDateTime } from "./EventsPage";
 import type { RegisterAttendanceResult } from "./operations";
-import { Field } from "./VotersPage";
 
 // Página a la que lleva el QR del evento. El asistente escribe su cédula;
 // si no está en la base, se le piden nombre, teléfono y barrio.
@@ -71,7 +71,19 @@ export function PublicCheckInPage() {
       {event && (
         <>
           <header className="text-center">
-            <p className="text-muted-foreground text-sm">Registro de asistencia</p>
+            <p className="text-primary text-sm font-semibold">
+              {event.campaign.candidateName}
+            </p>
+            <p className="text-muted-foreground text-xs">
+              {officeLabel(event.campaign.office)}
+              {event.campaign.municipality && ` · ${event.campaign.municipality}`}
+            </p>
+            {event.campaign.slogan && (
+              <p className="text-muted-foreground mt-1 text-xs italic">
+                “{event.campaign.slogan}”
+              </p>
+            )}
+            <p className="text-muted-foreground mt-4 text-sm">Registro de asistencia</p>
             <h1 className="mt-1 text-2xl font-bold">{event.name}</h1>
             <p className="text-muted-foreground mt-1 text-sm">
               {formatDateTime(event.startsAt)}

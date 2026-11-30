@@ -15,10 +15,13 @@ import { useDebounce } from "../client/hooks/useDebounce";
 import {
   CampaignLayout,
   NativeSelect,
+  TextField as Field,
   errorMessage,
   formatNumber,
+  useCurrentCampaign,
 } from "./CampaignLayout";
 import {
+  MANAGER_ROLES,
   VOTER_STATUSES,
   VOTER_STATUS_LABELS,
   type VoterStatus,
@@ -30,6 +33,9 @@ export function VotersPage() {
   const [leaderId, setLeaderId] = useState("");
   const [status, setStatus] = useState("");
   const debouncedSearch = useDebounce(search, 300);
+  const { data: current } = useCurrentCampaign();
+  const isLeader = current?.role === "lider";
+  const canDelete = !!current && MANAGER_ROLES.includes(current.role);
 
   const { data: leaders = [] } = useQuery(getLeaders);
   const { data: voters, isLoading, error } = useQuery(getVoters, {
@@ -41,7 +47,11 @@ export function VotersPage() {
   return (
     <CampaignLayout
       title="Votantes"
-      description="Base de simpatizantes con su puesto, mesa y líder que los trajo."
+      description={
+        isLeader
+          ? `Tus votantes como líder${current?.leaderName ? ` (${current.leaderName})` : ""}.`
+          : "Base de simpatizantes con su puesto, mesa y líder que los trajo."
+      }
       actions={
         <Button onClick={() => setShowForm((v) => !v)}>
           {showForm ? "Cerrar formulario" : "Nuevo votante"}
@@ -49,23 +59,29 @@ export function VotersPage() {
       }
     >
       {showForm && (
-        <NewVoterForm leaders={leaders} onCreated={() => setShowForm(false)} />
+        <NewVoterForm
+          leaders={leaders}
+          showLeader={!isLeader}
+          onCreated={() => setShowForm(false)}
+        />
       )}
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      <div className={`mb-4 grid gap-3 ${isLeader ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
         <Input
           placeholder="Buscar por nombre, cédula o barrio"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <NativeSelect value={leaderId} onChange={(e) => setLeaderId(e.target.value)}>
-          <option value="">Todos los líderes</option>
-          {leaders.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.fullName}
-            </option>
-          ))}
-        </NativeSelect>
+        {!isLeader && (
+          <NativeSelect value={leaderId} onChange={(e) => setLeaderId(e.target.value)}>
+            <option value="">Todos los líderes</option>
+            {leaders.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.fullName}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
         <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Todos los estados</option>
           {VOTER_STATUSES.map((s) => (
@@ -90,13 +106,14 @@ export function VotersPage() {
                 <th className="px-4 py-3 font-medium">Puesto / mesa</th>
                 <th className="px-4 py-3 font-medium">Líder</th>
                 <th className="px-4 py-3 font-medium">Estado</th>
+                <th className="px-4 py-3 font-medium">Registró</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody className="divide-border divide-y">
               {voters.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="text-muted-foreground px-4 py-6 text-center">
+                  <td colSpan={9} className="text-muted-foreground px-4 py-6 text-center">
                     No hay votantes con estos filtros.
                   </td>
                 </tr>
@@ -113,6 +130,9 @@ export function VotersPage() {
                       .join(" · ") || "—"}
                   </td>
                   <td className="px-4 py-3">
+                    {isLeader ? (
+                      v.leader?.fullName ?? "—"
+                    ) : (
                     <NativeSelect
                       className="min-w-36"
                       value={v.leaderId ?? ""}
@@ -129,6 +149,7 @@ export function VotersPage() {
                         </option>
                       ))}
                     </NativeSelect>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <NativeSelect
@@ -147,7 +168,11 @@ export function VotersPage() {
                       ))}
                     </NativeSelect>
                   </td>
+                  <td className="text-muted-foreground px-4 py-3 text-xs">
+                    {v.registeredBy?.email ?? "QR del evento"}
+                  </td>
                   <td className="px-4 py-3 text-right">
+                    {canDelete && (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -160,6 +185,7 @@ export function VotersPage() {
                     >
                       Eliminar
                     </Button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -179,9 +205,11 @@ export function VotersPage() {
 
 function NewVoterForm({
   leaders,
+  showLeader,
   onCreated,
 }: {
   leaders: { id: string; fullName: string }[];
+  showLeader: boolean;
   onCreated: () => void;
 }) {
   const [saving, setSaving] = useState(false);
@@ -224,6 +252,7 @@ function NewVoterForm({
       <Field label="Barrio / vereda" name="neighborhood" />
       <Field label="Puesto de votación" name="pollingStation" />
       <Field label="Mesa" name="pollingTable" />
+      {showLeader && (
       <div className="space-y-1.5">
         <Label htmlFor="leaderId">Líder</Label>
         <NativeSelect id="leaderId" name="leaderId" defaultValue="">
@@ -235,6 +264,7 @@ function NewVoterForm({
           ))}
         </NativeSelect>
       </div>
+      )}
       <div className="space-y-1.5">
         <Label htmlFor="status">Estado</Label>
         <NativeSelect id="status" name="status" defaultValue="simpatizante">
@@ -251,18 +281,5 @@ function NewVoterForm({
         </Button>
       </div>
     </form>
-  );
-}
-
-export function Field({
-  label,
-  name,
-  ...props
-}: { label: string; name: string } & React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={name}>{label}</Label>
-      <Input id={name} name={name} {...props} />
-    </div>
   );
 }

@@ -26,7 +26,22 @@ app/                     La aplicación (proyecto Wasp)
 | Asistencia | `/campana/eventos/:id` | QR grande para proyectar o imprimir, lista de asistentes y descarga en CSV |
 | Registro por QR | `/e/:id` | Página pública, sin iniciar sesión: el asistente escribe su cédula. Si no está en la base, deja nombre, teléfono y barrio, y queda registrado como votante |
 
-Cada cuenta tiene su propia campaña: los datos se separan por usuario.
+### Varias campañas y equipos
+
+La app sirve a varias campañas a la vez. Los votantes, líderes y eventos pertenecen a una **campaña**, y solo los ven sus miembros. Cada miembro entra con su propio correo y tiene un rol:
+
+| Rol | Puede |
+|---|---|
+| Dueño | Todo: datos de la campaña, equipo, votantes, líderes y eventos |
+| Coordinador | Votantes, líderes y eventos. Agrega o quita digitadores y líderes |
+| Digitador | Registrar y actualizar votantes. No borra ni ve eventos |
+| Líder | Ver y registrar solo a los votantes de su grupo |
+
+- Quien entra sin campaña ve el formulario "Crea tu campaña" y queda como dueño.
+- El dueño o un coordinador agrega gente en **Equipo y ajustes**. Si el correo no tiene cuenta, se crea con una contraseña temporal que se muestra una sola vez (no depende del envío de correos).
+- Una persona puede estar en varias campañas y cambia de una a otra con el selector del encabezado.
+- Cada votante guarda quién lo registró. Los que llegan por el QR quedan como "QR del evento".
+- Los permisos se verifican en el servidor, en `app/src/campaign/access.ts`.
 
 ## Cómo correrla en tu computador
 
@@ -87,7 +102,6 @@ Limitaciones de correr en funciones: los jobs programados de Wasp (pg-boss) no s
 ## Pendientes (lo que falta para producción)
 
 - **Página pública del QR:** cualquiera con el enlace puede consultar si una cédula está en la base (ve el primer nombre). Falta limitar intentos por IP y, si se quiere, pedir un código del evento.
-- **Equipo de campaña:** hoy cada cuenta ve solo sus datos. Falta que varias personas (coordinadores, digitadores) trabajen sobre la misma campaña con permisos por rol.
 - **Importar y exportar votantes** desde Excel/CSV.
 - **Día de elecciones:** testigos por mesa, reporte de resultados y transporte.
 - **Tratamiento de datos personales:** autorización de los votantes (Ley 1581 de 2012), política de privacidad y términos (los enlaces del aviso de cookies son de ejemplo).

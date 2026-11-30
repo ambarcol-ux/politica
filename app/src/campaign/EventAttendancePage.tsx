@@ -4,6 +4,7 @@ import { getEventAttendance, useQuery } from "wasp/client/operations";
 import { Link, routes } from "wasp/client/router";
 import { Button } from "../client/components/ui/button";
 import { CampaignLayout, formatNumber } from "./CampaignLayout";
+import { MANAGER_ROLES } from "./constants";
 import { checkInUrl, formatDateTime } from "./EventsPage";
 
 export function EventAttendancePage() {
@@ -36,6 +37,7 @@ export function EventAttendancePage() {
   return (
     <CampaignLayout
       title={data?.event.name ?? "Asistencia"}
+      allowedRoles={MANAGER_ROLES}
       description={
         data
           ? `${formatDateTime(data.event.startsAt)}${data.event.place ? ` · ${data.event.place}` : ""}`

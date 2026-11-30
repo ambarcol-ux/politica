@@ -12,10 +12,11 @@ import { toast } from "../client/hooks/use-toast";
 import {
   CampaignLayout,
   NativeSelect,
+  TextField as Field,
   errorMessage,
   formatNumber,
 } from "./CampaignLayout";
-import { Field } from "./VotersPage";
+import { MANAGER_ROLES } from "./constants";
 
 export function LeadersPage() {
   const { data: leaders, isLoading, error } = useQuery(getLeaders);
@@ -49,6 +50,7 @@ export function LeadersPage() {
     <CampaignLayout
       title="Líderes"
       description="Coordinadores y líderes de zona, con su meta de votos."
+      allowedRoles={MANAGER_ROLES}
     >
       <div className="grid gap-6 lg:grid-cols-3">
         <form
