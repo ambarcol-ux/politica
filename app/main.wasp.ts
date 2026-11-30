@@ -1,7 +1,8 @@
-import { app, page, route } from "@wasp.sh/spec";
+import { api, app, page, route } from "@wasp.sh/spec";
 
 import { App } from "./src/client/App" with { type: "ref" };
 import { NotFoundPage } from "./src/client/components/NotFoundPage" with { type: "ref" };
+import { healthCheck } from "./src/server/health" with { type: "ref" };
 import {
   clientEnvValidationSchema,
   serverEnvValidationSchema,
@@ -49,6 +50,7 @@ export default app({
     // improving SEO, search engine/AI crawling, and performance: https://wasp.sh/docs/advanced/prerendering
     route("LandingPageRoute", "/", page(LandingPage), { prerender: true }),
     route("NotFoundRoute", "*", page(NotFoundPage)),
+    api("GET", "/salud", healthCheck, { entities: ["User"], auth: false }),
     authSpec,
     userSpec,
     campaignSpec,
