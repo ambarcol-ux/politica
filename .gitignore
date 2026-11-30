@@ -2,3 +2,9 @@
 # Herramientas que descarga el build de Vercel
 .vercel-tools/
 .vercel/
+
+# graphify: se suben el reporte y el grafo; lo local de cada máquina no
+graphify-out/cache/
+graphify-out/cost.json
+graphify-out/.graphify_python
+graphify-out/.graphify_root
