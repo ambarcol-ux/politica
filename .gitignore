@@ -1,0 +1,4 @@
+
+# Herramientas que descarga el build de Vercel
+.vercel-tools/
+.vercel/

@@ -64,6 +64,26 @@ wasp start
 
 Abre http://localhost:3000 e inicia sesión con **demo@campana.test** / **demo12345**. Esa cuenta trae 180 votantes, 5 líderes y 3 eventos de ejemplo.
 
+## Despliegue en Vercel
+
+Todo vive en un solo proyecto de Vercel:
+
+- `scripts/vercel-build.sh` instala Node 24 y Wasp, compila la app y deja el cliente en `app/.wasp/out/web-app/build`.
+- `api/index.mjs` es una función de Vercel que corre el servidor de Wasp (Express). `vercel.json` le manda todo lo que llega a `/api/*`.
+- La base de datos es el proyecto **politica** de Supabase, en el esquema `politica`, al que se entra con el usuario `politica_app`. Las tablas no quedan en `public`, así que la API pública de Supabase no las expone.
+
+Variables que hay que definir en Vercel:
+
+| Variable | Para qué |
+|---|---|
+| `DATABASE_URL` | Conexión al pooler de Supabase: `postgresql://politica_app.<ref>:<clave>@<pooler>:6543/postgres?schema=politica&pgbouncer=true&connection_limit=1` |
+| `JWT_SECRET` | Texto aleatorio largo |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Correo real (verificación de cuenta, recuperar clave). Sin ellas no salen correos |
+
+Las demás integraciones de la plantilla (pagos, IA, S3, analítica) usan valores de ejemplo definidos en `api/index.mjs` hasta que se configuren.
+
+Limitaciones de correr en funciones: los jobs programados de Wasp (pg-boss) no se ejecutan. Las migraciones nuevas se aplican a mano con `prisma migrate deploy` usando la conexión directa.
+
 ## Pendientes (lo que falta para producción)
 
 - **Página pública del QR:** cualquiera con el enlace puede consultar si una cédula está en la base (ve el primer nombre). Falta limitar intentos por IP y, si se quiere, pedir un código del evento.
