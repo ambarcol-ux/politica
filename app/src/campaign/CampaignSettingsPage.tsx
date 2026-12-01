@@ -113,7 +113,8 @@ function CampaignDataSection({ isOwner }: { isOwner: boolean }) {
 
 function TeamSection({ myRole }: { myRole: Role }) {
   const { data: members, isLoading, error } = useQuery(getCampaignMembers);
-  const { data: leaders = [] } = useQuery(getLeaders);
+  const { data: allLeaders = [] } = useQuery(getLeaders);
+  const leaders = allLeaders.filter((l) => l.status === "activo");
   const [role, setRole] = useState<Role>("digitador");
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<AddMemberResult | null>(null);

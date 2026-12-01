@@ -5,6 +5,21 @@ import { CampaignSettingsPage } from "./CampaignSettingsPage" with { type: "ref"
 import { EventAttendancePage } from "./EventAttendancePage" with { type: "ref" };
 import { EventsPage } from "./EventsPage" with { type: "ref" };
 import { LeadersPage } from "./LeadersPage" with { type: "ref" };
+import { PublicLeaderInvitePage } from "./PublicLeaderInvitePage" with { type: "ref" };
+import { PublicLeaderLinkPage } from "./PublicLeaderLinkPage" with { type: "ref" };
+import {
+  acceptLeaderInvitation,
+  approveLeader,
+  convertLeaderToVoter,
+  createLeaderInvitation,
+  getLeaderInvitations,
+  getPublicLeaderInvitation,
+  getPublicLeaderLink,
+  regenerateLeaderLink,
+  registerViaLeaderLink,
+  rejectLeader,
+  revokeLeaderInvitation,
+} from "./leaderLinks" with { type: "ref" };
 import { PublicCheckInPage } from "./PublicCheckInPage" with { type: "ref" };
 import { VotersPage } from "./VotersPage" with { type: "ref" };
 import {
@@ -73,6 +88,10 @@ export const campaignSpec: Spec = [
   ),
   // Página pública a la que apunta el QR del evento. No requiere sesión.
   route("PublicCheckInRoute", "/e/:eventId", page(PublicCheckInPage)),
+  // Invitación personal para inscribirse como líder (atada a una cédula).
+  route("LeaderInviteRoute", "/lider/:code", page(PublicLeaderInvitePage)),
+  // Link único de cada líder para que sus simpatizantes se registren.
+  route("LeaderLinkRoute", "/r/:code", page(PublicLeaderLinkPage)),
 
   // Campaña actual y equipo
   query(getCurrentCampaign, { entities: [M, "Campaign", "Leader"] }),
@@ -94,6 +113,17 @@ export const campaignSpec: Spec = [
   action(deleteVoter, { entities: [M, "Voter"] }),
 
   query(getLeaders, { entities: [M, "Leader"] }),
+  query(getLeaderInvitations, { entities: [M, "LeaderInvitation"] }),
+  action(createLeaderInvitation, { entities: [M, "Leader", "LeaderInvitation"] }),
+  action(revokeLeaderInvitation, { entities: [M, "LeaderInvitation"] }),
+  action(approveLeader, { entities: [M, "Leader"] }),
+  action(rejectLeader, { entities: [M, "Leader"] }),
+  action(convertLeaderToVoter, { entities: [M, "Leader", "Voter"] }),
+  action(regenerateLeaderLink, { entities: [M, "Leader"] }),
+  query(getPublicLeaderInvitation, { entities: ["LeaderInvitation", "Campaign"] }),
+  action(acceptLeaderInvitation, { entities: ["LeaderInvitation", "Leader"] }),
+  query(getPublicLeaderLink, { entities: ["Leader", "Campaign"] }),
+  action(registerViaLeaderLink, { entities: ["Leader", "Voter"] }),
   action(createLeader, { entities: [M, "Leader"] }),
   action(deleteLeader, { entities: [M, "Leader"] }),
 

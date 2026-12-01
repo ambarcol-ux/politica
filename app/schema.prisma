@@ -144,6 +144,7 @@ model Campaign {
   leaders                   Leader[]
   voters                    Voter[]
   events                    CampaignEvent[]
+  leaderInvitations         LeaderInvitation[]
 }
 
 // Usuario dentro de una campaña. Rol: 'owner' (candidato o dueño),
@@ -181,12 +182,42 @@ model Leader {
   zone                      String?         // barrio, vereda o comuna que cubre
   voteGoal                  Int             @default(0)
 
+  // 'activo' o 'pendiente' (se inscribió con una invitación y falta aprobarlo).
+  status                    String          @default("activo")
+  // Código del link único del líder para sus simpatizantes: /r/:referralCode
+  referralCode              String          @unique
+
   parent                    Leader?         @relation("LeaderHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
   parentId                  String?
   children                  Leader[]        @relation("LeaderHierarchy")
 
   voters                    Voter[]
   members                   CampaignMember[]
+  invitation                LeaderInvitation?
+
+  @@index([campaignId])
+}
+
+// Invitación personal para que una persona se inscriba como líder. Va atada a
+// su cédula (solo ella puede usarla), sirve una sola vez y vence.
+model LeaderInvitation {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  campaign                  Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaignId                String
+
+  code                      String          @unique
+  fullName                  String
+  documentId                String          // cédula esperada
+  parentId                  String?         // líder o coordinador al que responderá
+  createdById               String?
+  expiresAt                 DateTime
+  failedAttempts            Int             @default(0)
+  usedAt                    DateTime?
+
+  leader                    Leader?         @relation(fields: [leaderId], references: [id], onDelete: SetNull)
+  leaderId                  String?         @unique
 
   @@index([campaignId])
 }
@@ -207,6 +238,10 @@ model Voter {
   pollingTable              String?         // mesa
   status                    String          @default("simpatizante") // 'simpatizante' | 'confirmado' | 'voto'
   notes                     String?
+  // Cómo llegó: 'manual' | 'qr_evento' | 'link_lider' | 'inscripcion_lider'
+  source                    String          @default("manual")
+  // Cuándo autorizó el tratamiento de sus datos (Ley 1581 de 2012).
+  consentAt                 DateTime?
 
   leader                    Leader?         @relation(fields: [leaderId], references: [id], onDelete: SetNull)
   leaderId                  String?

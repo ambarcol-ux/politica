@@ -43,6 +43,13 @@ La app sirve a varias campañas a la vez. Los votantes, líderes y eventos perte
 - Cada votante guarda quién lo registró. Los que llegan por el QR quedan como "QR del evento".
 - Los permisos se verifican en el servidor, en `app/src/campaign/access.ts`.
 
+### Links de líderes
+
+- **Invitación de líder** (`/lider/:código`): el dueño o un coordinador la genera en **Líderes** con el nombre y la cédula de la persona. Solo funciona con esa cédula, se usa una vez, vence a los 7 días y se bloquea tras 5 intentos con otra cédula. Si un simpatizante la recibe reenviada, la app le pide el link de su líder.
+- El líder inscrito queda **pendiente** hasta que lo aprueben. Opciones: **Aprobar**, **Rechazar** o **Era un votante** (pasa a votantes con sus datos, asignado al líder al que iba a responder).
+- **Link del líder** (`/r/:código`): cada líder tiene uno, con QR y botón de WhatsApp. Quien se registra ahí queda asignado a ese líder. Si la cédula ya estaba registrada no se reasigna. El link se puede cambiar si se filtra.
+- Los formularios públicos (link del líder, invitación y QR de evento) piden autorización de datos (Ley 1581). Cada votante guarda su origen y la fecha de autorización.
+
 ## Cómo correrla en tu computador
 
 Requisitos: Node.js 24.22.1 o superior, npm 11.11 o superior y Docker (para la base de datos).

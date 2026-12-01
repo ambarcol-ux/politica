@@ -29,6 +29,7 @@ import type {
 } from "wasp/server/operations";
 import * as z from "zod";
 import { ensureArgsSchemaOrThrowHttpError } from "../server/validation";
+import { newReferralCode } from "./codes";
 import {
   leaderScope,
   requireMembership,
@@ -64,6 +65,8 @@ export type CurrentCampaign = {
   role: Role;
   leaderId: string | null;
   leaderName: string | null;
+  leaderReferralCode: string | null;
+  leaderStatus: string | null;
   memberships: {
     campaignId: string;
     name: string;
@@ -79,7 +82,10 @@ export const getCurrentCampaign: GetCurrentCampaign<
   const user = requireUser(context);
   const memberships = await context.entities.CampaignMember.findMany({
     where: { userId: user.id },
-    include: { campaign: true, leader: { select: { fullName: true } } },
+    include: {
+      campaign: true,
+      leader: { select: { fullName: true, referralCode: true, status: true } },
+    },
     orderBy: { createdAt: "asc" },
   });
   if (memberships.length === 0) return null;
@@ -92,6 +98,8 @@ export const getCurrentCampaign: GetCurrentCampaign<
     role: active.role as Role,
     leaderId: active.leaderId,
     leaderName: active.leader?.fullName ?? null,
+    leaderReferralCode: active.leader?.referralCode ?? null,
+    leaderStatus: active.leader?.status ?? null,
     memberships: memberships.map((m) => ({
       campaignId: m.campaignId,
       name: m.campaign.name,
@@ -172,6 +180,7 @@ export const switchCampaign: SwitchCampaign<{ campaignId: string }, void> = asyn
 
 export type LeaderProgress = {
   id: string;
+  referralCode: string;
   fullName: string;
   zone: string | null;
   voteGoal: number;
@@ -207,7 +216,7 @@ export const getCampaignSummary: GetCampaignSummary<
         _count: { _all: true },
       }),
       context.entities.Leader.findMany({
-        where: leaderScope(m),
+        where: { AND: [leaderScope(m), { status: "activo" }] },
         orderBy: { fullName: "asc" },
         include: { voters: { select: { status: true } } },
       }),
@@ -235,6 +244,7 @@ export const getCampaignSummary: GetCampaignSummary<
     totalAttendances,
     leaders: leaders.map((l) => ({
       id: l.id,
+      referralCode: l.referralCode,
       fullName: l.fullName,
       zone: l.zone,
       voteGoal: l.voteGoal,
@@ -354,7 +364,12 @@ export const createVoter: CreateVoter<
   }
 
   return context.entities.Voter.create({
-    data: { ...data, campaignId: m.campaignId, registeredById: m.userId },
+    data: {
+      ...data,
+      campaignId: m.campaignId,
+      registeredById: m.userId,
+      source: "manual",
+    },
   });
 };
 
@@ -438,7 +453,12 @@ export const createLeader: CreateLeader<
   const data = ensureArgsSchemaOrThrowHttpError(leaderInputSchema, rawArgs);
   await ensureLeaderInCampaign(data.parentId, m.campaignId, context.entities.Leader);
   return context.entities.Leader.create({
-    data: { ...data, campaignId: m.campaignId },
+    data: {
+      ...data,
+      campaignId: m.campaignId,
+      status: "activo",
+      referralCode: newReferralCode(),
+    },
   });
 };
 
@@ -603,6 +623,8 @@ const registerAttendanceSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   phone: optionalText,
   neighborhood: optionalText,
+  // Obligatoria solo cuando la persona es nueva (Ley 1581).
+  consent: z.boolean().optional(),
 });
 
 export type RegisterAttendanceResult =
@@ -637,6 +659,12 @@ export const registerAttendance: RegisterAttendance<
 
   if (!voter) {
     if (!args.fullName) return { status: "needs_data" };
+    if (!args.consent) {
+      throw new HttpError(
+        400,
+        "Debes autorizar el tratamiento de tus datos para registrarte.",
+      );
+    }
     voter = await context.entities.Voter.create({
       data: {
         campaignId: event.campaignId,
@@ -645,6 +673,8 @@ export const registerAttendance: RegisterAttendance<
         phone: args.phone,
         neighborhood: args.neighborhood,
         notes: `Registrado en el evento "${event.name}"`,
+        source: "qr_evento",
+        consentAt: new Date(),
       },
     });
   }

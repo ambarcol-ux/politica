@@ -9,6 +9,7 @@ import { Button } from "../client/components/ui/button";
 import { Input } from "../client/components/ui/input";
 import { TextField as Field, errorMessage } from "./CampaignLayout";
 import { officeLabel } from "./constants";
+import { ConsentCheckbox } from "./PublicParts";
 import { formatDateTime } from "./EventsPage";
 import type { RegisterAttendanceResult } from "./operations";
 
@@ -40,6 +41,7 @@ export function PublicCheckInPage() {
         fullName: text("fullName"),
         phone: text("phone"),
         neighborhood: text("neighborhood"),
+        consent: f.get("consent") === "on",
       });
       if (res.status === "needs_data") {
         setNeedsData(true);
@@ -136,6 +138,7 @@ export function PublicCheckInPage() {
                   <Field label="Nombre completo *" name="fullName" required />
                   <Field label="Teléfono" name="phone" type="tel" />
                   <Field label="Barrio / vereda" name="neighborhood" />
+                  <ConsentCheckbox candidateName={event.campaign.candidateName} />
                 </div>
               )}
               {failure && (

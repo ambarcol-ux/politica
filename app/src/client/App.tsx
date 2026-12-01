@@ -27,9 +27,12 @@ export function App() {
     ? marketingNavigationItems
     : demoNavigationitems;
 
-  // La página pública del QR (/e/:eventId) se ve sin menú ni banner de cookies:
+  // Las páginas públicas (QR de evento, link del líder, invitación de líder) se
+  // ven sin menú ni banner de cookies:
   // en el celular el banner tapa el botón de registrar.
-  const isPublicCheckIn = location.pathname.startsWith("/e/");
+  const isPublicCheckIn = ["/e/", "/r/", "/lider/"].some((prefix) =>
+    location.pathname.startsWith(prefix),
+  );
 
   const shouldDisplayAppNavBar = useMemo(() => {
     return (

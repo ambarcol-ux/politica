@@ -1,6 +1,7 @@
 import { fakerES_MX as faker } from "@faker-js/faker";
 import type { PrismaClient } from "@prisma/client";
 import { sanitizeAndSerializeProviderData } from "wasp/server/auth";
+import { newReferralCode } from "../../campaign/codes";
 
 export const DEMO_EMAIL = "demo@campana.test";
 const DEMO_PASSWORD = "demo12345";
@@ -72,6 +73,7 @@ export async function seedCampaignDemo(prisma: PrismaClient) {
   const coordinator = await prisma.leader.create({
     data: {
       campaignId: campaign.id,
+      referralCode: newReferralCode(),
       fullName: "Marta Lucía Restrepo",
       phone: "300 555 0101",
       zone: "Coordinación general",
@@ -84,6 +86,7 @@ export async function seedCampaignDemo(prisma: PrismaClient) {
       await prisma.leader.create({
         data: {
           campaignId: campaign.id,
+          referralCode: newReferralCode(),
           fullName: faker.person.fullName(),
           documentId: String(43_000_000 + i * 1_234),
           phone: `3${faker.string.numeric(2)} ${faker.string.numeric(3)} ${faker.string.numeric(4)}`,

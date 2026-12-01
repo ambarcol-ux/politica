@@ -20,6 +20,8 @@ import {
   formatNumber,
   useCurrentCampaign,
 } from "./CampaignLayout";
+import { QRCodeSVG } from "qrcode.react";
+import { copyText, leaderLinkUrl, whatsappUrl } from "./LeadersPage";
 import {
   MANAGER_ROLES,
   VOTER_STATUSES,
@@ -37,7 +39,8 @@ export function VotersPage() {
   const isLeader = current?.role === "lider";
   const canDelete = !!current && MANAGER_ROLES.includes(current.role);
 
-  const { data: leaders = [] } = useQuery(getLeaders);
+  const { data: allLeaders = [] } = useQuery(getLeaders);
+  const leaders = allLeaders.filter((l) => l.status === "activo");
   const { data: voters, isLoading, error } = useQuery(getVoters, {
     search: debouncedSearch || undefined,
     leaderId: leaderId || undefined,
@@ -58,6 +61,12 @@ export function VotersPage() {
         </Button>
       }
     >
+      {isLeader && current?.leaderReferralCode && (
+        <MyLeaderLink
+          code={current.leaderReferralCode}
+          active={current.leaderStatus === "activo"}
+        />
+      )}
       {showForm && (
         <NewVoterForm
           leaders={leaders}
@@ -169,7 +178,9 @@ export function VotersPage() {
                     </NativeSelect>
                   </td>
                   <td className="text-muted-foreground px-4 py-3 text-xs">
-                    {v.registeredBy?.email ?? "QR del evento"}
+                    {v.source === "manual"
+                      ? (v.registeredBy?.email ?? "A mano")
+                      : (SOURCE_LABELS[v.source] ?? v.source)}
                   </td>
                   <td className="px-4 py-3 text-right">
                     {canDelete && (
@@ -281,5 +292,58 @@ function NewVoterForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+  qr_evento: "QR del evento",
+  link_lider: "Link del líder",
+  inscripcion_lider: "Inscripción de líder",
+};
+
+// El líder ve su link único para compartir con su gente.
+function MyLeaderLink({ code, active }: { code: string; active: boolean }) {
+  const [showQr, setShowQr] = useState(false);
+  const url = leaderLinkUrl(code);
+  return (
+    <div className="border-border bg-card mb-6 rounded-lg border p-5">
+      <h2 className="font-semibold">Tu link para inscribir a tu gente</h2>
+      {active ? (
+        <>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Compártelo por WhatsApp o muestra el QR. Todo el que se registre con
+            él queda a tu nombre.
+          </p>
+          <p className="mt-3 break-all text-sm font-medium">{url}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => copyText(url)}>
+              Copiar
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <a
+                href={whatsappUrl(`Inscríbete para apoyar la campaña: ${url}`)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Enviar por WhatsApp
+              </a>
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setShowQr((v) => !v)}>
+              {showQr ? "Ocultar QR" : "Ver QR"}
+            </Button>
+          </div>
+          {showQr && (
+            <div className="mt-3 inline-block rounded-md bg-white p-3">
+              <QRCodeSVG value={url} size={180} />
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="text-muted-foreground mt-1 text-sm">
+          Tu inscripción como líder está pendiente de aprobación. Cuando la
+          aprueben, tu link aparecerá aquí.
+        </p>
+      )}
+    </div>
   );
 }
